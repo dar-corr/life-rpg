@@ -15,6 +15,7 @@ public class ApplicationDbContext
 
     public DbSet<Character> Characters => Set<Character>();
     public DbSet<Quest> Quests => Set<Quest>();
+    public DbSet<QuestLogEntry> QuestLogEntries => Set<QuestLogEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -53,6 +54,24 @@ public class ApplicationDbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(q => q.CharacterId);
+        });
+
+        builder.Entity<QuestLogEntry>(entity =>
+        {
+            entity.Property(e => e.Content)
+                .IsRequired()
+                .HasMaxLength(4000);
+
+            entity.HasOne(e => e.Quest)
+                .WithMany()
+                .HasForeignKey(e => e.QuestId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new
+            {
+                e.QuestId,
+                e.CreatedAt
+            });
         });
     }
 }
