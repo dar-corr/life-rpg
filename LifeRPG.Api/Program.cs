@@ -86,7 +86,6 @@ app.UseCors("React");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// endpoints добавим ниже
 
 app.MapPost(
     "/api/auth/register",
@@ -133,6 +132,7 @@ app.MapPost(
     }
 );
 
+
 app.MapPost(
     "/api/auth/login",
     async (
@@ -170,6 +170,7 @@ app.MapPost(
         });
     }
 );
+
 
 app.MapGet(
     "/api/auth/me",
@@ -353,7 +354,6 @@ app.MapPost("/api/quests", async (
 .RequireAuthorization();
 
 
-
 app.MapGet("/api/quests", async (
     HttpContext context,
     UserManager<ApplicationUser> userManager,
@@ -383,7 +383,6 @@ app.MapGet("/api/quests", async (
     return Results.Ok(quests);
 })
 .RequireAuthorization();
-
 
 
 app.MapGet("/api/quests/{id:int}", async (
@@ -419,7 +418,6 @@ app.MapGet("/api/quests/{id:int}", async (
     return Results.Ok(quest);
 })
 .RequireAuthorization();
-
 
 
 app.MapPost("/api/quests/{id:int}/complete", async (
@@ -459,6 +457,121 @@ app.MapPost("/api/quests/{id:int}/complete", async (
         quest.Status,
         quest.CompletedAt
     });
+})
+.RequireAuthorization();
+
+
+app.MapGet("/api/quests/{questId:int}/logs", async (
+    int questId,
+    HttpContext context,
+    UserManager<ApplicationUser> userManager,
+    ApplicationDbContext db) =>
+{
+    var user = await userManager.GetUserAsync(context.User);
+
+    if (user is null)
+        return Results.Unauthorized();
+
+    var exists = await db.Quests.AnyAsync(q =>
+        q.Id == questId &&
+        q.Character.UserId == user.Id);
+
+    if (!exists)
+        return Results.NotFound();
+
+    var entries = await db.QuestLogEntries
+        .AsNoTracking()
+        .Where(e => e.QuestId == questId &&
+                    e.Quest.Character.UserId == user.Id)
+        .OrderBy(e => e.CreatedAt)
+        .ThenBy(e => e.Id)
+        .Select(e => new
+        {
+            e.Id,
+            e.Content,
+            e.CreatedAt
+        })
+        .ToListAsync();
+
+    return Results.Ok(entries);
+})
+.RequireAuthorization();
+
+
+app.MapPost("/api/quests/{questId:int}/logs", async (
+    int questId,
+    CreateQuestLogRequest request,
+    HttpContext context,
+    UserManager<ApplicationUser> userManager,
+    ApplicationDbContext db) =>
+{
+    var user = await userManager.GetUserAsync(context.User);
+
+    if (user is null)
+        return Results.Unauthorized();
+
+    var exists = await db.Quests.AnyAsync(q =>
+        q.Id == questId &&
+        q.Character.UserId == user.Id);
+
+    if (!exists)
+        return Results.NotFound();
+
+    var content = request.Content?.Trim();
+
+    if (string.IsNullOrWhiteSpace(content) ||
+        content.Length > 4000)
+        return Results.BadRequest(new
+        {
+            message = "Запись должна содержать от 1 до 4000 символов."
+        });
+
+    var entry = new QuestLogEntry
+    {
+        QuestId = questId,
+        Content = content
+    };
+
+    db.QuestLogEntries.Add(entry);
+    await db.SaveChangesAsync();
+
+    return Results.Created(
+        $"/api/quests/{questId}/logs/{entry.Id}",
+        new
+        {
+            entry.Id,
+            entry.Content,
+            entry.CreatedAt
+        });
+})
+.RequireAuthorization();
+
+
+app.MapDelete("/api/quests/{questId:int}/logs/{id:int}", async (
+    int questId,
+    int id,
+    HttpContext context,
+    UserManager<ApplicationUser> userManager,
+    ApplicationDbContext db) =>
+{
+    var user = await userManager.GetUserAsync(context.User);
+
+    if (user is null)
+        return Results.Unauthorized();
+
+    var entry = await db.QuestLogEntries
+        .FirstOrDefaultAsync(e =>
+            e.Id == id &&
+            e.QuestId == questId &&
+            e.Quest.Character.UserId == user.Id);
+
+    if (entry is null)
+        return Results.NotFound();
+
+    db.QuestLogEntries.Remove(entry);
+    await db.SaveChangesAsync();
+
+    return Results.NoContent();
 })
 .RequireAuthorization();
 
