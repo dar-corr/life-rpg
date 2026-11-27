@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getCurrentUser, logout } from "../api/auth";
 import { getCharacter } from "../api/characters";
 
@@ -80,6 +80,8 @@ export default function DashboardPage() {
                 <p>Уровень: {character.level}</p>
                 <p>Опыт: {character.totalXp} XP</p>
             </section>
+
+            <p> <Link to="/quests">Открыть журнал квестов</Link></p>
 
             <button onClick={handleLogout}>
                 Выйти
